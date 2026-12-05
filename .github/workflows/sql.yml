@@ -1,0 +1,102 @@
+name: SQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 9 * * 1' # toda segunda: o rewards_report e a falta de partições (BUG-13) dependem da data de hoje
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sql-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Mesma versão do Postgres local: o schema do Pagila usa uuidv7() e coluna VIRTUAL, que só existem no 18
+  POSTGRES_IMAGEM: postgres:18.7
+
+jobs:
+  qualidade:
+    name: Lint, tipos e rastreabilidade
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Rastreabilidade (testes x consultas x documentação)
+        run: npm run docs:verificar
+
+  testes:
+    name: Testes no Pagila (PostgreSQL 18.7)
+    needs: qualidade
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # O psql do runner é mais antigo que o servidor: o do próprio contêiner (18.7) carrega o dump sem surpresa
+      - name: psql 18.7 (o do contêiner do serviço)
+        run: |
+          id=$(docker ps -q --filter "ancestor=$POSTGRES_IMAGEM")
+          printf '#!/bin/sh\nexec docker exec -i -e PGPASSWORD %s psql -h 127.0.0.1 -U postgres "$@"\n' "$id" > "$RUNNER_TEMP/psql"
+          chmod +x "$RUNNER_TEMP/psql"
+          echo "PSQL=$RUNNER_TEMP/psql" >> "$GITHUB_ENV"
+      - name: Carregar o Pagila (commit fixo, SHA-256 conferido)
+        run: npm run pagila:carregar
+      - name: Testes
+        run: npm test
+      - name: Resumo da execução
+        if: ${{ !cancelled() }}
+        run: node scripts/resumo-execucao.mjs relatorio/resultado.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Guardar relatório
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-vitest
+          path: relatorio
+          retention-days: 30
+      - name: Preparar GitHub Pages
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: relatorio
+
+  publicar:
+    name: Publicar relatório no GitHub Pages
+    needs: testes
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

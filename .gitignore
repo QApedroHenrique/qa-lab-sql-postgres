@@ -1,0 +1,5 @@
+node_modules/
+# Postgres portátil, cluster local e arquivos do Pagila baixados (a carga baixa de novo, no commit fixo)
+.ferramentas/
+relatorio/
+.vitest/

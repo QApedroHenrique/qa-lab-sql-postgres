@@ -1,0 +1,42 @@
+{
+  "name": "qa-lab-sql-postgres",
+  "version": "1.0.0",
+  "description": "Testes de banco de dados e SQL no Pagila (PostgreSQL 18): constraints, funções, views, qualidade dos dados e massa de teste em transação.",
+  "scripts": {
+    "postgres:subir": "node scripts/postgres-local.mjs subir",
+    "postgres:parar": "node scripts/postgres-local.mjs parar",
+    "pagila:carregar": "node scripts/carregar-pagila.mjs",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "docs:verificar": "node scripts/verificar-rastreabilidade.mjs"
+  },
+  "author": "Pedro Henrique Barbosa dos Santos",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "qa",
+    "sql",
+    "postgresql",
+    "banco-de-dados",
+    "pagila",
+    "vitest",
+    "qualidade-de-dados",
+    "massa-de-teste"
+  ],
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
+    "@vitest/ui": "^5.1.2",
+    "eslint": "^10.16.0",
+    "pg": "^8.23.1",
+    "typescript": "~6.0.0",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
